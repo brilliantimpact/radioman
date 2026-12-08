@@ -3,60 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#13241e">
+<meta name="theme-color" content="#010409">
 <title>Between the Notes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Titillium+Web:wght@300;400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#13241e;--panel:#1b3029;--line:#2c463d;--ink:#f2ece0;--dim:#b7c2b9;--brass:#d4b062;--warn:#ff9a85}
+/* Mooshy design language (brilliantimpact/shlomo): GitHub-dark surfaces,
+   Brilliant Impact pink / purple / blue, Titillium Web headings, Lato text. */
+:root{--bg:#0d1117;--surface:#151b23;--surface-2:#11161d;--ink:#f0f6fc;--muted:#9198a1;--line:#30363d;--line-strong:#3d444d;
+  --pink:#e248e1;--purple:#7f54c2;--blue:#0595ce;--cyan:#01f3ff;--link:#6fe3f0;--danger:#ff7a8a;--radius:14px;
+  --heading:"Titillium Web",system-ui,sans-serif;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
-main{max-width:860px;margin:0 auto;padding:36px 20px 64px}
-h1{font:600 42px/1.05 Fraunces,Georgia,serif;margin:0 0 6px}
-.sub{color:var(--dim);margin:0 0 28px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
-.status{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--brass)}
-.dot{width:10px;height:10px;border-radius:50%;background:#55675f;flex:none}
-.dot.on{background:var(--brass);box-shadow:0 0 0 4px rgba(212,176,98,.22)}
-.track{font:600 26px/1.2 Fraunces,Georgia,serif;margin:14px 0 4px}
-.artists{color:var(--dim)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Lato,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--link);text-decoration:none}a:hover{color:#a6f2f8;text-decoration:underline}
+
+/* Header with the breathing purple corner glow */
+.top{position:relative;overflow:hidden;background:#010409;border-bottom:1px solid var(--line)}
+.top-in{position:relative;z-index:1;max-width:860px;margin:0 auto;padding:30px 20px 26px}
+.eyebrow{margin:0 0 10px;font:600 12px var(--heading);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font:700 40px/1.08 var(--heading);letter-spacing:-.005em;margin:0 0 8px}
+h1 b{background:linear-gradient(90deg,var(--pink),var(--purple),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);margin:0;max-width:620px}
+.aura{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.aura>div{position:absolute;left:0;top:0;will-change:transform,opacity}
+.aura-purple{width:1200px;height:520px;margin:-120px 0 0 -120px;transform-origin:120px 120px;background:radial-gradient(ellipse 560px 180px at 120px 120px,rgba(127,84,194,.9) 0%,rgba(110,75,175,.6) 35%,rgba(70,52,105,.25) 65%,rgba(25,25,28,0) 100%);animation:aura-breathe 9s ease-in-out infinite}
+.aura-pink{width:400px;height:240px;margin:-80px 0 0 -80px;transform-origin:80px 80px;background:radial-gradient(ellipse 120px 55px at 80px 80px,rgba(226,72,225,.7) 0%,rgba(226,72,225,0) 100%);animation:aura-pink 13s ease-in-out infinite}
+.aura-blue{width:420px;height:220px;margin:-60px 0 0 -60px;transform-origin:60px 60px;opacity:0;background:radial-gradient(ellipse 170px 70px at 60px 60px,rgba(5,149,206,.85) 0%,rgba(30,170,230,.4) 40%,rgba(5,149,206,0) 100%);animation:aura-blue 17s ease-in-out 4s infinite}
+@keyframes aura-breathe{0%,100%{transform:scale(.94);opacity:.85}50%{transform:scale(1.07);opacity:1}}
+@keyframes aura-pink{0%,100%{opacity:.15;transform:scale(.85)}45%{opacity:.75;transform:scale(1.2)}70%{opacity:.4;transform:scale(1.1)}}
+@keyframes aura-blue{0%,55%,100%{opacity:0;transform:scale(.8)}68%{opacity:.8;transform:scale(1.1)}80%{opacity:.25;transform:scale(1)}}
+
+main{max-width:860px;margin:0 auto;padding:24px 20px 64px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:18px}
+.status{display:inline-flex;align-items:center;gap:10px;font:700 13px var(--heading);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:999px;padding:5px 12px 5px 10px}
+.status.on{color:#f5a8f4;border-color:rgba(226,72,225,.5);background:rgba(226,72,225,.12)}
+.dot{width:9px;height:9px;border-radius:50%;background:#4b535d;flex:none}
+.dot.on{background:var(--pink);box-shadow:0 0 0 4px rgba(226,72,225,.22);animation:onair 2.4s ease-in-out infinite}
+@keyframes onair{50%{box-shadow:0 0 0 7px rgba(226,72,225,.05)}}
+.track{font:700 26px/1.2 var(--heading);margin:16px 0 4px}
+.artists{color:var(--muted)}
 .bar{height:6px;background:var(--line);border-radius:3px;margin:16px 0 6px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--brass);transition:width 1s linear}
-.times{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--purple),var(--blue));transition:width 1s linear}
+.times{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-button{font:600 15px Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:11px 16px;min-height:44px;cursor:pointer}
-button.primary{background:var(--brass);border-color:var(--brass);color:#1d1a10}
-button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
-h2{font:600 20px Fraunces,Georgia,serif;margin:0 0 10px}
+/* Buttons: blue with purple rising from the bottom-left. On hover it sweeps across. No shadows. */
+button{font:700 15px var(--heading);letter-spacing:.03em;border:1px solid var(--line-strong);border-radius:12px;background:transparent;color:var(--ink);padding:10px 18px;min-height:44px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){background:var(--surface-2);border-color:#6a6a74}
+button.primary{border:none;color:#fff;background-color:var(--blue);background-image:radial-gradient(170% 230% at 0% 100%,rgba(127,84,194,1) 0%,rgba(127,84,194,.7) 38%,rgba(127,84,194,0) 72%);background-repeat:no-repeat;background-position:0 100%;background-size:100% 100%;transition:background-size .6s ease}
+button.primary:hover:not(:disabled){background-color:var(--blue);background-size:170% 170%}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid rgba(5,149,206,.7);outline-offset:2px}
+h2{font:700 19px var(--heading);margin:0 0 12px}
 .note{border-top:1px solid var(--line);padding:14px 0}
 .note:first-child{border-top:0;padding-top:0}
-.note b{display:block}
-.note small{color:var(--dim)}
+.note b{display:block;font-family:var(--heading);font-size:17px}
+.note small{color:var(--muted)}
 .note p{margin:6px 0 0}
-.empty,.hint{color:var(--dim)}
+.empty,.hint{color:var(--muted)}
 .hint{font-size:13px;margin:6px 0 0}
-.err{color:var(--warn);font-size:14px;margin:12px 0 0;min-height:1em}
-label{display:block;font-size:14px;font-weight:600;margin:16px 0 6px}
-input,select{width:100%;font:16px Inter,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.err{color:var(--danger);font-size:14px;margin:12px 0 0;min-height:1em}
+label{display:block;font-size:14px;font-weight:700;margin:16px 0 6px}
+input,select{width:100%;font:16px Lato,sans-serif;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px}
+input:focus,select:focus{outline:2px solid rgba(5,149,206,.6);outline-offset:1px;border-color:var(--blue)}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
-details summary{cursor:pointer;font:600 20px Fraunces,Georgia,serif}
+details summary{cursor:pointer;font:700 19px var(--heading)}
 ol{padding-left:22px}ol li{margin:8px 0}
-code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:14px;overflow-wrap:anywhere}
-a{color:var(--brass)}
-.warnbox{border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:12px 14px;margin-bottom:18px}
-@media(max-width:600px){.row{grid-template-columns:1fr}h1{font-size:32px}}
+code{background:var(--surface-2);border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+.warnbox{border:1px solid rgba(255,122,138,.5);background:rgba(255,122,138,.08);color:var(--danger);border-radius:10px;padding:12px 14px;margin-bottom:18px}
+
+/* Visualizer: blue-to-purple wave of dots on black */
+.viz{position:relative;background:#000;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px 10px;margin-bottom:18px;overflow:hidden}
+.viz-top,.viz-bands{position:relative;z-index:1;display:flex;justify-content:space-between;gap:12px;font:600 11px var(--heading);letter-spacing:.14em;text-transform:uppercase;line-height:1}
+.viz-top{color:#c9c3e8}
+.viz-top span:first-child{display:inline-flex;align-items:center;gap:7px;flex:none}
+.viz-top span:first-child i{width:7px;height:7px;border-radius:50%;background:#5b5675}
+.viz.live .viz-top span:first-child i{background:var(--pink);box-shadow:0 0 8px var(--pink)}
+.viz-top span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--muted)}
+.viz-bands{color:#4f4a69}
+.viz-bands span{transition:color .12s}
+.viz canvas{display:block;width:calc(100% + 28px);height:230px;margin:8px -14px}
+.viz button.mic{position:absolute;z-index:2;left:50%;bottom:32px;transform:translateX(-50%);background:rgba(1,4,9,.7);border-color:rgba(127,84,194,.6);font-size:14px;min-height:40px;padding:8px 14px}
+.viz button.mic:hover:not(:disabled){background:rgba(1,4,9,.85);border-color:var(--purple)}
+
+@media(max-width:600px){.row{grid-template-columns:1fr}h1{font-size:32px}.top-in{padding:24px 18px 22px}main{padding:18px 14px 56px}.card{padding:18px}.viz canvas{height:200px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<header class="top">
+  <div class="aura" aria-hidden="true"><div class="aura-purple"></div><div class="aura-pink"></div><div class="aura-blue"></div></div>
+  <div class="top-in">
+    <p class="eyebrow">Classical radio for your Spotify</p>
+    <h1>Between the <b>Notes</b></h1>
+    <p class="sub">A radio-style announcement after each piece: what you just heard and something worth knowing about it.</p>
+  </div>
+</header>
 <main>
-<h1>Between the Notes</h1>
-<p class="sub">Your Spotify classical music, with a radio-style announcement after each piece: what you just heard and something worth knowing about it.</p>
+
+<section class="viz" aria-label="Sound visualizer">
+  <div class="viz-top"><span><i></i><b id="vizSrc" style="font-weight:inherit">Simulated</b></span><span id="vizTrack"></span></div>
+  <canvas id="vizCanvas" aria-hidden="true"></canvas>
+  <div class="viz-bands"><span id="vb0">Bass</span><span id="vb1">Mids</span><span id="vb2">Highs</span></div>
+  <button class="mic" id="micBtn">Use the mic so this moves with the music</button>
+</section>
 
 <div class="warnbox" id="originWarn" hidden>This page needs a secure (https) web address for Spotify sign-in to work.</div>
 
 <section class="card" aria-live="polite">
-  <div class="status"><span class="dot" id="dot"></span><span id="status">Not connected</span></div>
+  <div class="status" id="statusPill"><span class="dot" id="dot"></span><span id="status">Not connected</span></div>
   <div class="track" id="track">Nothing playing yet</div>
   <div class="artists" id="artists">Start a classical playlist in the Spotify app on this phone.</div>
   <div class="bar"><i id="prog"></i></div>
@@ -165,7 +220,7 @@ const player = new Audio();
 /* ---------- UI helpers ---------- */
 let errTimer;
 function showErr(m) { $('err').textContent = m; clearTimeout(errTimer); errTimer = setTimeout(() => $('err').textContent = '', 15000); }
-function setStatus(t, on) { $('status').textContent = t; $('dot').classList.toggle('on', !!on); }
+function setStatus(t, on) { $('status').textContent = t; $('dot').classList.toggle('on', !!on); $('statusPill').classList.toggle('on', !!on); }
 function fmt(ms) { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function buttons() {
   $('connect').hidden = !!tok;
@@ -186,8 +241,9 @@ function readForm() {
 }
 function render(p) {
   const it = p && p.item;
-  if (!it) { $('track').textContent = 'Nothing playing'; $('artists').textContent = 'Start a playlist in the Spotify app on this phone.'; $('prog').style.width = '0'; $('tpos').textContent = $('tdur').textContent = '0:00'; return; }
+  if (!it) { viz.setTrack(''); $('track').textContent = 'Nothing playing'; $('artists').textContent = 'Start a playlist in the Spotify app on this phone.'; $('prog').style.width = '0'; $('tpos').textContent = $('tdur').textContent = '0:00'; return; }
   $('track').textContent = it.name;
+  viz.setTrack(workKey(it.name) + ((it.artists && it.artists[0]) ? ' · ' + it.artists[0].name : ''));
   $('artists').textContent = (it.artists || []).map(a => a.name).join(', ') + (it.album ? ' · ' + it.album.name : '');
   $('prog').style.width = (100 * p.progress_ms / it.duration_ms) + '%';
   $('tpos').textContent = fmt(p.progress_ms); $('tdur').textContent = fmt(it.duration_ms);
@@ -431,12 +487,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('connect').onclick = login;
 $('start').onclick = () => {
   player.src = silentWav(); player.play().catch(() => {});
+  viz.startMic();
   running = true; mode = 'playing'; buttons(); setStatus('On air · keep this screen open', true); keepAwake(); poll();
 };
 $('stop').onclick = () => {
   running = false; mode = 'idle'; clearTimeout(endTimer); clearTimeout(pollTimer);
   if (wake) { wake.release().catch(() => {}); wake = null; }
   player.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel();
+  viz.stopMic();
   setStatus('Stopped', false); buttons();
 };
 $('test').onclick = async () => {
@@ -468,6 +526,119 @@ $('hear').onclick = async () => {
   try { const a = await tts('Good evening, and welcome back to Between the Notes. That was a lovely one.'); await speak({ audio: a, text: '' }); URL.revokeObjectURL(a); }
   catch (e) { $('vhint').textContent = 'ElevenLabs: ' + e.message; }
 };
+
+/* ---------- Visualizer: a blue-to-purple wave of dots that moves with the room's sound ---------- */
+const viz = (() => {
+  const cv = $('vizCanvas'), box = cv.closest('.viz'), g = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lv = { bass: 0.25, mid: 0.2, high: 0.15 }, peak = { bass: 0.2, mid: 0.2, high: 0.2 };
+  let ctx = null, an = null, stream = null, data = null, live = false, t = Math.random() * 100, last = performance.now();
+  const seed = new Float32Array(8192).map(() => Math.random());
+
+  function bandsFromMic() {
+    an.getByteFrequencyData(data);
+    const hz = ctx.sampleRate / an.fftSize, avg = (a, b) => {
+      let s = 0, n = 0; for (let i = Math.max(1, Math.floor(a / hz)); i <= Math.min(data.length - 1, Math.ceil(b / hz)); i++) { s += data[i]; n++; }
+      return n ? s / n / 255 : 0;
+    };
+    const raw = { bass: avg(30, 250), mid: avg(250, 2000), high: avg(2000, 9000) };
+    for (const k in raw) {
+      // Automatic gain: quiet rooms still move, loud ones don't max out.
+      peak[k] = Math.max(raw[k], peak[k] * 0.995, 0.04);
+      const v = Math.min(1, raw[k] / peak[k]) * Math.min(1, raw[k] * 6);
+      lv[k] += (v - lv[k]) * (v > lv[k] ? 0.35 : 0.08);
+    }
+  }
+  function bandsSimulated() {
+    const swell = 0.55 + 0.45 * Math.sin(t * 0.35) * Math.sin(t * 0.13 + 1);
+    const tgt = { bass: swell * (0.5 + 0.5 * Math.random()), mid: swell * (0.3 + 0.5 * Math.random()), high: swell * 0.6 * Math.random() };
+    for (const k in tgt) lv[k] += (tgt[k] - lv[k]) * (tgt[k] > lv[k] ? 0.15 : 0.04);
+  }
+
+  function draw() {
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (live && an) bandsFromMic(); else bandsSimulated();
+    t += dt * (reduce ? 0.15 : 0.55 + lv.mid * 0.9);
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    // Faint colored haze behind the dots: blue on the left, violet on the right.
+    const haze = g.createLinearGradient(0, 0, W, 0);
+    haze.addColorStop(0, 'rgba(40,40,160,0.16)'); haze.addColorStop(1, 'rgba(120,40,170,0.18)');
+    g.fillStyle = haze; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+
+    const B = lv.bass, M = lv.mid, Hi = lv.high;
+    const COLS = Math.round(Math.min(160, Math.max(70, W / 5))), ROWS = 76, cam = 3.2, F = 0.6 * W * cam / 1.9, tilt = 0.5, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const A1 = 0.1 + 0.18 * B, A2 = 0.05 + 0.09 * M, A3 = 0.02 + 0.03 * Hi;
+    let n = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const v = -1 + 2 * r / (ROWS - 1);
+      for (let c = 0; c < COLS; c++, n++) {
+        const u = -1 + 2 * c / (COLS - 1);
+        const x = u * 1.9, y = v * (0.62 * H / W * 1.9 / 0.6 + 0.1);
+        // The sheet folds in long, slow swells; the bass deepens them, the mids add ripples.
+        const p1 = 2.6 * x + 0.8 * y - t * 0.9, p2 = 4.1 * x - 1.4 * y + t * 1.2 + 1.7, p3 = 7 * x + 3 * y - t * 2;
+        const z = A1 * Math.sin(p1) + A2 * Math.sin(p2) + A3 * Math.sin(p3) * Math.cos(y * 3 + t);
+        const zx = 2.6 * A1 * Math.cos(p1) + 4.1 * A2 * Math.cos(p2);
+        const zy = 0.8 * A1 * Math.cos(p1) - 1.4 * A2 * Math.cos(p2);
+        const yb = y + 0.09 * Math.sin(2.1 * x + t * 0.7) * (1 + B);       // columns sway sideways a little
+        // Tilt the sheet back so it reads as a surface, then project.
+        const yr = yb * ct - z * st, zr = yb * st + z * ct + cam;
+        const sx = W / 2 + (x / zr) * F, sy = H * 0.52 + (yr / zr) * F;
+        if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
+        // Light comes from the upper left; crests catch it.
+        const nl = 1 / Math.sqrt(zx * zx + zy * zy + 1);
+        let lit = Math.max(0, (zx * 0.8 + zy * 0.3 + 0.6) * nl);
+        lit = Math.min(1, Math.pow(lit, 2.5) * 1.5);
+        const edge = Math.min(1, (1 - Math.abs(v)) * 3) * Math.min(1, (1 - Math.abs(u)) * 6);
+        let a = (0.26 + 0.74 * lit) * edge * (0.6 + 0.4 * Math.min(1, Math.max(0, 0.5 - (zr - cam))));
+        const spark = seed[n & 8191] > 0.997 - Hi * 0.01 && lit > 0.45;
+        if (spark) a = Math.min(1, a + 0.5);
+        if (a < 0.03) continue;
+        const hue = 232 + 55 * (sx / W) + 8 * Math.sin(t * 0.2);                 // blue to violet across the screen
+        const light = 42 + 38 * lit + (spark ? 18 : 0);
+        const rad = (spark ? 1.1 : 0.45 + 0.45 * lit) * (cam / zr);
+        g.fillStyle = `hsla(${hue | 0},95%,${light | 0}%,${a.toFixed(2)})`;
+        g.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+    // The band labels glow with their level.
+    ['bass', 'mid', 'high'].forEach((k, i) => { $('vb' + i).style.color = `hsl(${250 + i * 20},70%,${30 + lv[k] * 50 | 0}%)`; });
+  }
+  function loop() { draw(); requestAnimationFrame(loop); }
+
+  async function startMic() {
+    if (live) return true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      await ctx.resume();
+      an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.75;
+      ctx.createMediaStreamSource(stream).connect(an);
+      data = new Uint8Array(an.frequencyBinCount);
+      live = true; box.classList.add('live'); $('vizSrc').textContent = 'Live mic'; $('micBtn').hidden = true;
+      return true;
+    } catch (e) {
+      $('vizSrc').textContent = 'Simulated';
+      $('micBtn').textContent = 'Mic is off · tap to try again';
+      return false;
+    }
+  }
+  function stopMic() {
+    if (stream) stream.getTracks().forEach(tr => tr.stop());
+    stream = null; an = null; live = false; box.classList.remove('live');
+    $('vizSrc').textContent = 'Simulated'; $('micBtn').hidden = false; $('micBtn').textContent = 'Use the mic so this moves with the music';
+  }
+  $('micBtn').onclick = startMic;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('micBtn').hidden = true;
+  requestAnimationFrame(loop);
+  return { startMic, stopMic, setTrack: s => { $('vizTrack').textContent = s || ''; } };
+})();
 
 /* ---------- Start up ---------- */
 (async () => {
