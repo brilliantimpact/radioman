@@ -192,6 +192,15 @@ code{background:var(--surface-2);border:1px solid var(--line);padding:1px 6px;bo
     </div>
   </div>
 
+  <label for="s_overlap">Start the next piece while the announcer is finishing</label>
+  <select id="s_overlap">
+    <option value="0">No, wait until the announcement is over</option>
+    <option value="3">Yes, 3 seconds before the end</option>
+    <option value="6">Yes, 6 seconds before the end</option>
+    <option value="10">Yes, 10 seconds before the end</option>
+  </select>
+  <p class="hint">The next piece starts softly under the last words, then rises to its usual volume. If your phone doesn't let Spotify's volume be changed from here, it simply starts at normal volume.</p>
+
   <div class="btns"><button id="save" class="primary">Save settings</button><button id="disconnect">Disconnect Spotify</button></div>
   <p class="hint" id="saved">Keys are saved only in this browser on this device.</p>
 </details>
@@ -208,7 +217,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('btn.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('btn.' + k, JSON.stringify(v)); } catch {} }
 };
-const DEF = { clientId: '', elKey: '', voiceId: 'JBFqnCBsd6RMkjVDRZzb', elModel: 'eleven_multilingual_v2', claudeKey: '', claudeModel: 'claude-sonnet-5-5', when: 'work', lead: 1.5, gap: 1.5 };
+const DEF = { clientId: '', elKey: '', voiceId: 'JBFqnCBsd6RMkjVDRZzb', elModel: 'eleven_multilingual_v2', claudeKey: '', claudeModel: 'claude-sonnet-5-5', when: 'work', lead: 1.5, gap: 1.5, overlap: 0 };
 const FIELDS = Object.keys(DEF);
 let S = { ...DEF, ...store.get('settings', {}) };
 let tok = store.get('token', null);
@@ -232,8 +241,8 @@ function fillForm() { for (const f of FIELDS) $('s_' + f).value = S[f]; }
 function readForm() {
   for (const f of FIELDS) {
     let v = $('s_' + f).value.trim();
-    if (f === 'lead' || f === 'gap') v = Math.min(10, Math.max(0, parseFloat(v)));
-    if ((f === 'lead' || f === 'gap') && isNaN(v)) v = DEF[f];
+    if (f === 'lead' || f === 'gap' || f === 'overlap') v = Math.min(10, Math.max(0, parseFloat(v)));
+    if ((f === 'lead' || f === 'gap' || f === 'overlap') && isNaN(v)) v = DEF[f];
     if (f === 'voiceId' && !v) v = DEF.voiceId;
     S[f] = v;
   }
@@ -314,23 +323,38 @@ const speakable = s => s.replace(/\bOp\.\s*/g, 'opus ').replace(/\bNo\.\s*/g, 'n
 function infoOf(it) {
   return { id: it.id, title: it.name, work: workKey(it.name), artists: (it.artists || []).map(a => a.name), album: it.album ? it.album.name : '', year: ((it.album && it.album.release_date) || '').slice(0, 4), whole: S.when === 'work' && it.name.includes(':') };
 }
+// A short, sayable name for a long classical title: no catalog numbers, keys or tempo markings.
+// "Symphony No. 9 in E Minor, Op. 95 \"From the New World\": IV. Allegro con fuoco" -> "Symphony number 9, From the New World"
+function shortWork(t) {
+  const nick = (t.match(/["“]([^"”]{3,40})["”]/) || [])[1];
+  let w = t.replace(/\([^)]*\)/g, '').replace(/["“”]/g, '')
+    .replace(/,?\s*\b(Op|Opus|BWV|K|KV|Hob|D|RV|HWV|WoO|S|L|Sz|TrV|FS|JW|B|BB|M|CD)\.?\s*(posth\.?|[IVX]+:)?\s*\d[\w.:/-]*(\s*(No|Nr)\.?\s*\d+)?/g, '')
+    .replace(/\s+in\s+[A-G](\s*[-‑]?\s*([Ff]lat|[Ss]harp|♭|♯))?(\s*([Mm]ajor|[Mm]inor|[Dd]ur|[Mm]oll))?(?=[\s,;:"“]|$)/g, '')
+    .replace(/\s*[-–—,:;]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  if (nick) w = w.replace(nick, '').replace(/[\s,:;-]+$/, '').trim();
+  w = speakable(w);
+  return nick ? `${w}, ${nick}` : w;
+}
+const STATION = 'Radioman';
+const surname = n => (n || '').trim().split(/\s+/).pop();
 function basic(i) {
-  const by = i.artists.length > 1 ? `${i.artists[0]}, performed by ${i.artists.slice(1).join(', ')}` : (i.artists[0] || '');
-  return `That was ${speakable(i.whole ? i.work : i.title)}${by ? ', by ' + by : ''}.`;
+  const name = shortWork(i.work) || i.title;
+  return `That was ${name}${i.artists[0] ? ' by ' + surname(i.artists[0]) : ''}, here on ${STATION}.`;
 }
 async function claudeNote(i) {
-  const prompt = `You host a public-radio classical music program. A piece just finished and you're doing the back-announce.
+  const prompt = `You're the DJ on ${STATION}, a relaxed classical music station. A piece just finished and you're talking over the tail end of it, the way a good radio DJ chats between songs.
 
 What just played:
 - Track title on Spotify: ${i.title}
 ${i.whole ? `- This was the last movement, so announce the complete work: ${i.work}\n` : ''}- Artists listed (usually the composer first, then performers): ${i.artists.join(', ')}
 - Album: ${i.album}${i.year ? ` (${i.year})` : ''}
 
-Write exactly what you would say on air:
-1. Name the piece the way a radio host would (for example "Dvořák's Symphony number 9, From the New World"), the composer, and the performers.
-2. Then one interesting, true fact or short story about the piece or its composer.
+Write exactly what you'd say on air, as one easy, flowing bit of talk:
+- Open by naming the piece by its common short name and the main composer's surname, then the station, and roll straight on into the story in the same breath. For example: "That was The Four Seasons by Vivaldi on ${STATION}, a piece that..." or "That was the New World Symphony by Dvořák here on ${STATION}, and here's something most people don't know..."
+- Leave out catalog numbers, keys, tempo markings, movement names, performers and the album.
+- The heart of it is one obscure, surprising and true story or detail about this particular piece. Prefer the odd, human or little-known (how it was really written, a strange premiere, who it was secretly for, what it was almost called, a hidden quote in the music, what happened to the manuscript) over the famous facts every program note repeats. If you know nothing specific about this piece, give a little-known detail about the composer instead.
 
-Rules: 45 to 80 words. Warm, unhurried, conversational spoken English. Write catalog numbers as words a person would say ("opus 67", "number 5"). No abbreviations, symbols, lists, emoji or stage directions. Only state facts you are highly confident are true; if you aren't sure of something specific, choose a better-known fact. Never invent details about the performers or the recording.${recent.length ? `\n\nDon't reuse the facts from these earlier announcements:\n${recent.slice(-6).join('\n')}` : ''}
+Rules: 35 to 65 words in all. Sound like a person talking, not reading: contractions, a light touch of personality, no lecture tone. No abbreviations, symbols, lists, emoji or stage directions. Only state facts you are highly confident are true; never invent details, and if you aren't sure, choose a different fact you are sure of. Never invent details about the performers or the recording.${recent.length ? `\n\nDon't reuse the facts from these earlier announcements:\n${recent.slice(-6).join('\n')}` : ''}
 
 Reply with only the words to be spoken.`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -348,9 +372,13 @@ async function wikiNote(i) {
     const s = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', list: 'search', srsearch: q, srlimit: '1', format: 'json', origin: '*' }))).json();
     const title = s && s.query && s.query.search && s.query.search[0] && s.query.search[0].title;
     if (!title) return null;
-    const sum = await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')))).json();
-    const sent = (sum.extract || '').replace(/\s*\([^)]*\)/g, '').match(/[^.!?]+[.!?]+/g) || [];
-    const fact = sent.slice(0, 2).join(' ').trim();
+    const ex = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', prop: 'extracts', explaintext: '1', exchars: '6000', titles: title, format: 'json', origin: '*' }))).json();
+    const page = ex && ex.query && ex.query.pages && Object.values(ex.query.pages)[0];
+    const sent = ((page && page.extract) || '').replace(/\s*\([^)]*\)/g, '').replace(/\n=+[^=\n]+=+\n/g, '\n').match(/[^.!?\n]+[.!?]+/g) || [];
+    // The first sentence only defines the piece; look further in for something with a story in it.
+    const story = /\b(secret|dedicat|originally|nickname|legend|rumou?r|letter|lost|rediscover|riot|scandal|hiss|booed|wrote it|in just|weeks|days|burn|unfinish|banned|anonymous|bet|died|death|wife|lover|friend|inspired|premiere|manuscript|joke|quot)/i;
+    const pool = sent.slice(1).map(x => x.trim()).filter(x => x.split(/\s+/).length >= 8 && x.split(/\s+/).length <= 40);
+    const fact = (pool.find(x => story.test(x)) || pool[0] || '').trim();
     return fact ? `${basic(i)} ${speakable(fact)}` : null;
   } catch { return null; }
 }
@@ -369,7 +397,7 @@ async function tts(text) {
 }
 async function prepare(it) {
   const i = infoOf(it), key = it.id + (i.whole ? '#w' : '');
-  const cache = store.get('notes', {});
+  const cache = store.get('notes3', {});
   let text = cache[key];
   if (!text) {
     if (S.claudeKey) { try { text = await claudeNote(i); } catch (e) { showErr(e.message + ' Using Wikipedia instead.'); } }
@@ -377,7 +405,7 @@ async function prepare(it) {
     if (text) {
       cache[key] = text;
       const keys = Object.keys(cache); if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete cache[k];
-      store.set('notes', cache);
+      store.set('notes3', cache);
     }
   }
   text = text || basic(i);
@@ -397,22 +425,31 @@ async function plan(it) {
 }
 
 /* ---------- Speaking ---------- */
-function browserSay(t) {
+// near(secs, fn): call fn once when about secs seconds of speech are left.
+function browserSay(t, near) {
   return new Promise(res => {
     if (!('speechSynthesis' in window)) return res();
     const u = new SpeechSynthesisUtterance(t); u.rate = 0.95; u.onend = u.onerror = () => res();
+    // The phone voice can't tell us its length, so guess from the words left (about 14 characters a second).
+    if (near) u.onboundary = e => { if ((t.length - e.charIndex) / 14 <= near.secs) near.fn(); };
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   });
 }
-function speak(n) {
+let stopSpeaking = null;
+function speak(n, nearSecs = 0, onNear = null) {
+  let fired = false;
+  const fire = () => { if (!fired && onNear) { fired = true; onNear(); } };
+  const near = nearSecs > 0 && onNear ? { secs: nearSecs, fn: fire } : null;
   const p = new Promise(res => {
-    if (!n.audio) return browserSay(n.text).then(res);
+    stopSpeaking = () => { player.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel(); res(); };
+    if (!n.audio) return browserSay(n.text, near).then(res);
+    player.ontimeupdate = near ? () => { if (player.duration && player.duration - player.currentTime <= nearSecs) fire(); } : null;
     player.onended = () => res();
-    player.onerror = () => browserSay(n.text).then(res);
+    player.onerror = () => browserSay(n.text, near).then(res);
     player.src = n.audio;
-    player.play().catch(() => browserSay(n.text).then(res));
+    player.play().catch(() => browserSay(n.text, near).then(res));
   });
-  return Promise.race([p, sleep(150000)]);
+  return Promise.race([p, sleep(150000)]).then(() => { player.ontimeupdate = null; stopSpeaking = null; fire(); });
 }
 function silentWav() {
   const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b);
@@ -458,21 +495,49 @@ async function trackEnding(it) {
     setStatus('Announcing…', true);
     await sleep(700);
     addLog(it, n.text);
-    await speak(n);
-    await sleep(S.gap * 1000);
-    if (!running) return;
-    await sp('/me/player/next', { method: 'POST' });
-    await sleep(1000);
-    const q = await sp('/me/player').catch(() => null);
-    if (q && !q.is_playing) await sp('/me/player/play', { method: 'PUT' }).catch(() => {});
+    if (S.overlap > 0) {
+      // Talk-over: the next piece starts softly under the last few seconds of the announcement.
+      let started = null;
+      await speak(n, S.overlap, () => { started = running ? startNext(p.device, true) : Promise.resolve(); });
+      await (started || startNext(p.device, false));
+      await restoreVolume();
+    } else {
+      await speak(n);
+      await sleep(S.gap * 1000);
+      if (!running) return;
+      await startNext(p.device, false);
+    }
   } catch (e) {
     showErr(e.message);
+    await restoreVolume();
     try { await sp('/me/player/play', { method: 'PUT' }); } catch {}
   } finally {
     if (n && n.audio) setTimeout(() => URL.revokeObjectURL(n.audio), 5000);
     prep.delete(it.id); planning.delete(it.id);
     mode = 'playing';
     poll();
+  }
+}
+
+// Skip to the next track and make sure it plays. With duck, start it quieter where the device allows.
+let ducked = null;
+async function startNext(device, duck) {
+  if (duck && device && device.supports_volume && device.volume_percent > 0 && ducked == null) {
+    ducked = device.volume_percent;
+    await sp('/me/player/volume?volume_percent=' + Math.round(ducked * 0.35), { method: 'PUT' }).catch(() => { ducked = null; });
+  }
+  await sp('/me/player/next', { method: 'POST' });
+  await sleep(1000);
+  const q = await sp('/me/player').catch(() => null);
+  if (q && !q.is_playing) await sp('/me/player/play', { method: 'PUT' }).catch(() => {});
+}
+// Bring the volume back up over about two seconds after a talk-over.
+async function restoreVolume() {
+  if (ducked == null) return;
+  const to = ducked; ducked = null;
+  for (const f of [0.6, 0.85, 1]) {
+    await sleep(600);
+    await sp('/me/player/volume?volume_percent=' + Math.round(to * f), { method: 'PUT' }).catch(() => {});
   }
 }
 
