@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#d4b062}a:hover{color:#ecd08e}
+</style>
+</helmet>
+<div style="width: 390px; height: 900px; box-sizing: border-box; background: #13241e; color: #f2ece0; font-family: Inter, system-ui, sans-serif; padding: 28px 22px; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 26px; font-weight: 600">Settings</h1>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">Announcer voice</span>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label style="display: flex; align-items: center; gap: 12px; background: #1b3029; border: 1px solid #2c463d; border-radius: 12px; padding: 12px 14px"><input type="radio" name="voice" style="accent-color: #d4b062; width: 18px; height: 18px"><span style="flex: 1"><b style="display: block; font-size: 15px">Phone voice</b><span style="font-size: 13px; color: #b7c2b9">Free · instant</span></span></label>
+<label style="display: flex; align-items: center; gap: 12px; background: #1b3029; border: 1px solid #2c463d; border-radius: 12px; padding: 12px 14px"><input type="radio" name="voice" style="accent-color: #d4b062; width: 18px; height: 18px"><span style="flex: 1"><b style="display: block; font-size: 15px">Kokoro AI voice</b><span style="font-size: 13px; color: #b7c2b9">Free · one-time 80 MB download</span></span></label>
+<label style="display: flex; align-items: center; gap: 12px; background: #1b3029; border: 2px solid #d4b062; border-radius: 12px; padding: 11px 13px"><input type="radio" name="voice" checked style="accent-color: #d4b062; width: 18px; height: 18px"><span style="flex: 1"><b style="display: block; font-size: 15px">ElevenLabs</b><span style="font-size: 13px; color: #b7c2b9">Radio-host quality · uses your plan</span></span></label>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="vpick" style="font-size: 14px; font-weight: 600">ElevenLabs voice</label>
+<select id="vpick" style="min-height: 46px; font: 16px Inter, sans-serif; background: #1b3029; color: #f2ece0; border: 1px solid #2c463d; border-radius: 10px; padding: 0 12px"><option>George · warm, mature</option></select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">When to announce</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #1b3029; border: 1px solid #2c463d; border-radius: 12px; padding: 4px">
+<button style="min-height: 44px; border-radius: 9px; border: 0; background: #d4b062; color: #1d1a10; font: 600 14px Inter, sans-serif">End of each work</button>
+<button style="min-height: 44px; border-radius: 9px; border: 0; background: transparent; color: #f2ece0; font: 600 14px Inter, sans-serif">Every track</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 14px; font-weight: 600">Keys</span>
+<div style="display: flex; justify-content: space-between; font-size: 14px; background: #1b3029; border-radius: 10px; padding: 11px 14px"><span>Spotify</span><span style="color: #d4b062">Connected</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; background: #1b3029; border-radius: 10px; padding: 11px 14px"><span>ElevenLabs</span><span style="color: #d4b062">Saved</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; background: #1b3029; border-radius: 10px; padding: 11px 14px"><span>Claude (better facts)</span><span style="color: #b7c2b9">Add</span></div>
+</div>
+<p style="margin: 0; font-size: 13px; color: #b7c2b9; line-height: 1.5">To play on a Google or Nest speaker, open the Google Home app, choose the speaker and tap Cast my audio.</p>
+<button style="min-height: 50px; border-radius: 12px; border: 0; background: #d4b062; color: #1d1a10; font: 600 15px Inter, sans-serif; margin-top: auto">Save</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

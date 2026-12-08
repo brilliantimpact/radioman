@@ -1,0 +1,39 @@
+# Between the Notes: project handoff
+
+Repo: brilliantimpact/radioman (app name for now: "Between the Notes").
+
+Johnathan misses NPR naming each classical piece after it plays, along with a fact about it. This project recreates that on top of his own Spotify.
+
+## What it is
+
+A **phone website** (one static `index.html`, no build step). Spotify plays classical music. Near the end of each piece the page pauses Spotify, speaks a radio-style back-announce (title, composer, performers and one interesting, true fact), then skips to the next track.
+
+## Decisions so far
+
+- **A website, not a native app.** Hosting plan: GitHub repo → **Sevalla** static site (no build command, publish the repo root). Not deployed yet.
+- **Runs on his phone (Windows laptop for dev).** To hear it on a Google/Nest speaker, he uses **Cast my audio** in the Google Home app so the music and the announcer voice both go to the speaker. Casting from Chrome alone would send only the Spotify music.
+- **Spotify Web API, PKCE sign-in, no secret.** Redirect URI = the site's own URL (`location.origin + pathname`). Scopes: `user-read-playback-state user-modify-playback-state user-read-currently-playing`.
+  - Development Mode limits (2026): owner needs **Premium**, **one Client ID per developer**, **up to 5 users**. Extended access needs about 250k monthly users plus a business, so this stays personal or family use. He chose to stick with the website. A native Android app using media-session controls (which could skip the Spotify API and its cap) was discussed and set aside.
+  - Spotify's audio-analysis endpoints are closed to new apps, and Spotify audio is copy-protected, so the page can't read it.
+- **Announcement timing:** a setting for "end of each complete work" (default; detected from track names like `Symphony No. 9 …: IV. Allegro` plus the next item in `/me/player/queue`) or "every track." Pause about 1.5 s before the track ends.
+- **Facts:** a Claude API key (optional, browser call with `anthropic-dangerous-direct-browser-access`), falling back to Wikipedia summaries. Notes are cached in localStorage.
+- **Voice:** he has an **ElevenLabs** account (`/v1/text-to-speech/{voice}`, default voice George `JBFqnCBsd6RMkjVDRZzb`, model `eleven_multilingual_v2`), with the browser's speechSynthesis as fallback. Free options requested as well: **phone voice (default free)**, **Kokoro in-browser (free, about 80 MB download)**, **ElevenLabs (premium)**.
+- **Keys** are typed into the page and kept only in that browser's localStorage. Nothing secret is in the repo.
+- **Visualizer:** uses the **phone mic** (getUserMedia + Web Audio AnalyserNode) to react to the actual room sound, with a simulated fallback if mic permission is denied. Style reference: a 3D audio-reactive ball of dots like After Effects CC Ball Action (YouTube ErWZx79Pqgk, "Turn Audio Into Procedural 3D Motion Graphics", Noble Kreative). Earlier he asked for a Winamp-style spectrum analyzer and replaced it with this 3D look. **Final reference: `mockup/visualizer-reference.png`**: a flowing, folded wave surface made of rows of white dots on black, monochrome, with sparkles on the crests and large soft bokeh dots in the foreground (depth of field). `mockup/Main.dc.html` has a canvas version of it (rows of dots in perspective, rippling outward in rings from a center point, camera tilted for the diagonal look, crest sparkles and foreground bokeh; audio bands push the rings; simulated audio for now).
+- **Look:** he wants the design to follow **"Mooshy"** design language. We still need to find out what that is (he says it lives "in code," but it wasn't found on the web, Drive, Canva or his repos). **Ask him for it before restyling.**
+- Keep the screen awake with the Wake Lock API. Phones pause pages when locked.
+
+## Files
+
+- `index.html`: the working app (Spotify + ElevenLabs/Claude/Wikipedia + browser-voice fallback, wake lock). **Not yet built:** mic visualizer, Kokoro voice, voice picker UI from the mock-up, Mooshy styling, caching ElevenLabs audio so repeat pieces cost nothing.
+- `mockup/`: Claude Design canvas source for three 390×844 phone screens: `Main.dc.html` (On air + 3D dot visualizer), `Announcing.dc.html`, `Settings.dc.html`. Live canvas: https://claude.ai/artifact/4jAxdiqf8tBKZmnEiaBEAm
+- `README.md`: user-facing setup steps.
+
+## Next steps
+
+1. Get the Mooshy reference and the visualizer screenshot from him.
+2. Rebuild `index.html` to match the mock-up screens (On air / Announcing / Settings) in the Mooshy style.
+3. Add the mic-driven 3D visualizer, the voice choice (phone / Kokoro / ElevenLabs) and audio caching.
+4. Deploy to Sevalla, then add the Sevalla URL as the Spotify redirect URI.
+
+Note his preferences: he likes to be asked before paid generation steps.
