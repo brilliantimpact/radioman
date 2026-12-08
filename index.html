@@ -335,23 +335,26 @@ function shortWork(t) {
   w = speakable(w);
   return nick ? `${w}, ${nick}` : w;
 }
+const STATION = 'Radioman';
+const surname = n => (n || '').trim().split(/\s+/).pop();
 function basic(i) {
   const name = shortWork(i.work) || i.title;
-  return `That was ${i.artists[0] ? i.artists[0] + "'s " : ''}${name}.`;
+  return `That was ${name}${i.artists[0] ? ' by ' + surname(i.artists[0]) : ''}, here on ${STATION}.`;
 }
 async function claudeNote(i) {
-  const prompt = `You host a public-radio classical music program. A piece just finished and you're doing the back-announce.
+  const prompt = `You're the DJ on ${STATION}, a relaxed classical music station. A piece just finished and you're talking over the tail end of it, the way a good radio DJ chats between songs.
 
 What just played:
 - Track title on Spotify: ${i.title}
 ${i.whole ? `- This was the last movement, so announce the complete work: ${i.work}\n` : ''}- Artists listed (usually the composer first, then performers): ${i.artists.join(', ')}
 - Album: ${i.album}${i.year ? ` (${i.year})` : ''}
 
-Write exactly what you would say on air:
-1. One short opening line that names only the main composer and the piece by its shortest familiar name, the way a host says it in passing (for example "That was Dvořák's New World Symphony." or "That was Satie's first Gymnopédie."). Leave out catalog numbers, keys, tempo markings, movement names, performers and the album.
-2. Then the heart of it: one obscure, surprising and true story or detail about this particular piece. Prefer the odd, human or little-known (how it was really written, a strange premiere, who it was secretly for, what it was almost called, a hidden quote in the music, what happened to the manuscript) over the famous facts every program note repeats. If you know nothing specific about this piece, give a little-known detail about the composer instead.
+Write exactly what you'd say on air, as one easy, flowing bit of talk:
+- Open by naming the piece by its common short name and the main composer's surname, then the station, and roll straight on into the story in the same breath. For example: "That was The Four Seasons by Vivaldi on ${STATION}, a piece that..." or "That was the New World Symphony by Dvořák here on ${STATION}, and here's something most people don't know..."
+- Leave out catalog numbers, keys, tempo markings, movement names, performers and the album.
+- The heart of it is one obscure, surprising and true story or detail about this particular piece. Prefer the odd, human or little-known (how it was really written, a strange premiere, who it was secretly for, what it was almost called, a hidden quote in the music, what happened to the manuscript) over the famous facts every program note repeats. If you know nothing specific about this piece, give a little-known detail about the composer instead.
 
-Rules: 35 to 65 words in all. Warm, unhurried, conversational spoken English. No abbreviations, symbols, lists, emoji or stage directions. Only state facts you are highly confident are true; never invent details, and if you aren't sure, choose a different fact you are sure of. Never invent details about the performers or the recording.${recent.length ? `\n\nDon't reuse the facts from these earlier announcements:\n${recent.slice(-6).join('\n')}` : ''}
+Rules: 35 to 65 words in all. Sound like a person talking, not reading: contractions, a light touch of personality, no lecture tone. No abbreviations, symbols, lists, emoji or stage directions. Only state facts you are highly confident are true; never invent details, and if you aren't sure, choose a different fact you are sure of. Never invent details about the performers or the recording.${recent.length ? `\n\nDon't reuse the facts from these earlier announcements:\n${recent.slice(-6).join('\n')}` : ''}
 
 Reply with only the words to be spoken.`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -394,7 +397,7 @@ async function tts(text) {
 }
 async function prepare(it) {
   const i = infoOf(it), key = it.id + (i.whole ? '#w' : '');
-  const cache = store.get('notes2', {});
+  const cache = store.get('notes3', {});
   let text = cache[key];
   if (!text) {
     if (S.claudeKey) { try { text = await claudeNote(i); } catch (e) { showErr(e.message + ' Using Wikipedia instead.'); } }
@@ -402,7 +405,7 @@ async function prepare(it) {
     if (text) {
       cache[key] = text;
       const keys = Object.keys(cache); if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete cache[k];
-      store.set('notes2', cache);
+      store.set('notes3', cache);
     }
   }
   text = text || basic(i);
