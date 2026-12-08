@@ -174,6 +174,14 @@ code{background:var(--surface-2);border:1px solid var(--line);padding:1px 6px;bo
     <option value="claude-haiku-5-5">Haiku (cheapest)</option>
   </select>
 
+  <label for="s_extras">Between pieces, also mention</label>
+  <select id="s_extras">
+    <option value="all">Twin Cities weather and local news</option>
+    <option value="weather">Twin Cities weather only</option>
+    <option value="off">Just the music</option>
+  </select>
+  <p class="hint">Weather is free. Local news needs the Claude key: it runs one small web search about every two hours while the station is on, roughly two cents each time.</p>
+
   <label for="s_when">When to announce</label>
   <select id="s_when">
     <option value="work">At the end of each complete work (stay quiet between movements)</option>
@@ -217,9 +225,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('btn.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('btn.' + k, JSON.stringify(v)); } catch {} }
 };
-const DEF = { clientId: '', elKey: '', voiceId: 'JBFqnCBsd6RMkjVDRZzb', elModel: 'eleven_multilingual_v2', claudeKey: '', claudeModel: 'claude-sonnet-5-5', when: 'work', lead: 1.5, gap: 1.5, overlap: 0 };
+const DEF = { clientId: '', elKey: '', voiceId: 'JBFqnCBsd6RMkjVDRZzb', elModel: 'eleven_multilingual_v2', claudeKey: '', claudeModel: 'claude-sonnet-5-5', extras: 'all', when: 'work', lead: 1.5, gap: 1.5, overlap: 0 };
 const FIELDS = Object.keys(DEF);
 let S = { ...DEF, ...store.get('settings', {}) };
+try { localStorage.removeItem('btn.notes3'); } catch {}
 let tok = store.get('token', null);
 
 let running = false, mode = 'idle', endTimer = null, pollTimer = null, announcedFor = null, cur = null;
@@ -336,51 +345,222 @@ function shortWork(t) {
   return nick ? `${w}, ${nick}` : w;
 }
 const STATION = 'Radioman';
+const TZ = 'America/Chicago';
 const surname = n => (n || '').trim().split(/\s+/).pop();
-function basic(i) {
-  const name = shortWork(i.work) || i.title;
-  return `That was ${name}${i.artists[0] ? ' by ' + surname(i.artists[0]) : ''}, here on ${STATION}.`;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+// Pick at random, but never one of the last `keep` choices (so nothing repeats back to back).
+function fresh(opts, used, keep = 2) {
+  const recentIds = used.slice(-keep), ok = opts.filter(o => !recentIds.includes(o.id || o));
+  const c = pick(ok.length ? ok : opts); used.push(c.id || c); if (used.length > 20) used.shift(); return c;
 }
-async function claudeNote(i) {
-  const prompt = `You're the DJ on ${STATION}, a relaxed classical music station. A piece just finished and you're talking over the tail end of it, the way a good radio DJ chats between songs.
+const usedStyles = [], usedAngles = [], usedOpeners = [], usedGenre = [];
+let lastWeatherAt = 0, lastNewsAt = 0;
+function clock() {
+  const d = new Date(), o = { timeZone: TZ };
+  const h = +d.toLocaleString('en-US', { ...o, hour: 'numeric', hourCycle: 'h23' });
+  return {
+    day: d.toLocaleDateString('en-US', { ...o, weekday: 'long' }),
+    date: d.toLocaleDateString('en-US', { ...o, month: 'long', day: 'numeric', year: 'numeric' }),
+    time: d.toLocaleTimeString('en-US', { ...o, hour: 'numeric', minute: '2-digit' }),
+    part: h < 5 ? 'late night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night'
+  };
+}
+
+/* ---------- Twin Cities weather (Open-Meteo, free, no key) ---------- */
+const WMO = { 0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'cloudy', 45: 'foggy', 48: 'foggy and icy', 51: 'drizzly', 53: 'drizzly', 55: 'drizzly', 56: 'icy', 57: 'icy', 61: 'a little rainy', 63: 'rainy', 65: 'very wet', 66: 'icy', 67: 'icy', 71: 'a little snowy', 73: 'snowy', 75: 'very snowy', 77: 'a little snowy', 80: 'showery', 81: 'showery', 82: 'stormy', 85: 'snowy', 86: 'very snowy', 95: 'stormy', 96: 'stormy', 99: 'stormy' };
+let wx = null;
+async function weather() {
+  if (wx && Date.now() - wx.at < 20 * 60000) return wx;
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+      latitude: '44.95', longitude: '-93.15', timezone: TZ, forecast_days: '2',
+      current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum',
+      temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch'
+    }), { signal: AbortSignal.timeout(6000) });
+    const j = await r.json(), c = j.current, d = j.daily, R = Math.round;
+    if (!c || !d) return wx;
+    wx = { at: Date.now(), temp: R(c.temperature_2m), feels: R(c.apparent_temperature), sky: WMO[c.weather_code] || 'mixed', wind: R(c.wind_speed_10m),
+      hi: R(d.temperature_2m_max[0]), lo: R(d.temperature_2m_min[0]), pop: d.precipitation_probability_max[0] || 0, snow: d.snowfall_sum[0] || 0,
+      tHi: R(d.temperature_2m_max[1]), tLo: R(d.temperature_2m_min[1]), tSky: WMO[d.weather_code[1]] || '', tSnow: d.snowfall_sum[1] || 0 };
+  } catch {}
+  return wx;
+}
+const wxData = w => `Now: ${w.temp}°F, feels like ${w.feels}°F, ${w.sky}, wind ${w.wind} mph. Today: high ${w.hi}, low ${w.lo}, ${w.pop}% chance of precipitation${w.snow >= 0.1 ? `, ${w.snow.toFixed(1)} in of snow` : ''}. Tomorrow: ${w.tSky}, high ${w.tHi}, low ${w.tLo}${w.tSnow >= 0.1 ? `, ${w.tSnow.toFixed(1)} in of snow` : ''}.`;
+const deg = n => (n < 0 ? 'minus ' + -n : n) + (Math.abs(n) === 1 ? ' degree' : ' degrees');
+function wxLine(w) {
+  return pick([
+    `Quick look outside: it's ${deg(w.temp)} and ${w.sky} around the Twin Cities${clock().part === 'morning' ? `, on the way to a high of ${w.hi} today` : ''}.`,
+    `If you're heading out, it's ${deg(w.temp)} in Minneapolis and Saint Paul right now${w.feels <= w.temp - 5 ? `, though the wind makes it feel more like ${w.feels}` : ''}.`,
+    `Across the metro it's ${w.sky} and ${deg(w.temp)}, and tomorrow looks ${w.tSky || 'much the same'} with a high of ${w.tHi}.`,
+    `A quick weather check: it's ${w.sky} and ${deg(w.temp)} in the Twin Cities, heading down to about ${w.tLo} overnight.`
+  ]);
+}
+
+/* ---------- Twin Cities news (Claude web search, needs the Claude key) ---------- */
+// One small search every two hours while the station runs; up to three light items, each said once.
+let news = { at: 0, items: [], busy: false };
+async function refreshNews() {
+  if (!S.claudeKey || S.extras !== 'all' || news.busy || Date.now() - news.at < 2 * 3600000) return;
+  news.busy = true; news.at = Date.now();
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': S.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({
+        model: 'claude-haiku-5-5', max_tokens: 800,
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', city: 'Minneapolis', region: 'Minnesota', country: 'US', timezone: TZ } }],
+        messages: [{ role: 'user', content: `Today is ${clock().date}. Search once for today's local news in the Minneapolis and Saint Paul metro area. Pick up to three small, light or handy items a friendly classical radio DJ could mention in one sentence: community events, openings, local sports results, a snow emergency or road closure, the zoo, the arts, that kind of thing. Skip crime, deaths, accidents, disasters and divisive politics. Only include items from the last two days that the search results actually report. Reply with only a JSON array of strings, each one plain factual sentence under 30 words, no source names, no abbreviations. Reply [] if nothing fits.` }]
+      })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+    const blocks = j.content || [], lastTool = blocks.map(b => b.type).lastIndexOf('web_search_tool_result');
+    const text = blocks.slice(lastTool + 1).filter(b => b.type === 'text').map(b => b.text).join('');
+    const arr = JSON.parse((text.match(/\[[\s\S]*\]/) || ['[]'])[0]);
+    news.items = arr.filter(s => typeof s === 'string' && s.length > 10 && s.length < 300).slice(0, 3);
+  } catch (e) { console.warn('News:', e.message); }
+  finally { news.busy = false; }
+}
+
+/* ---------- Genre and form tidbits (for when there's no Claude key) ---------- */
+const GENRE = [
+  [/symphon/i, ['Haydn wrote more than a hundred symphonies, which is a big part of why he gets called the father of the form.', 'In the early 1800s audiences often clapped between movements of a symphony, and sometimes demanded a favorite movement be played again on the spot.']],
+  [/concert/i, ['The cadenza, that showy solo passage near the end of a concerto movement, was originally improvised on the spot by the soloist.', 'Concerto comes from the Italian for playing together, and in the Baroque era it often meant a small group of soloists trading lines with the orchestra.']],
+  [/nocturne/i, ['The piano nocturne was invented by the Irish composer John Field. Chopin heard his pieces and took the idea somewhere new.']],
+  [/[ée]tude/i, ['Étude is just the French word for study. Chopin and Liszt took what were meant to be finger exercises and turned them into concert pieces.']],
+  [/quartet/i, ['Haydn more or less invented the string quartet as we know it, writing around seventy of them, and Mozart dedicated six of his own to him.']],
+  [/sonata/i, ['Sonata simply means sounded, a piece to be played, as opposed to cantata, a piece to be sung.']],
+  [/waltz|walzer|valse/i, ['The waltz was considered scandalous when it first swept through Europe, because partners held each other so closely.']],
+  [/requiem/i, ['A requiem takes its name from the first word of the Latin mass for the dead: requiem, meaning rest.']],
+  [/overture/i, ['Overtures started out as the opening music of an opera, and only later became concert pieces of their own.']],
+  [/suite|partita/i, ['A Baroque suite is really a string of dances: an allemande, a courante, a sarabande and a lively gigue to finish.']],
+  [/fugue|fuga/i, ['Bach never finished The Art of Fugue. In the manuscript, the final fugue breaks off in the middle of a phrase.']],
+  [/prelude|präludium/i, ['Preludes began as warm-up pieces, a way for a player to test the instrument and set the key before the main event.']],
+  [/mazurka|polonaise/i, ['Mazurkas and polonaises are Polish dances, and Chopin, living in exile in Paris, kept writing them for the rest of his life.']],
+  [/opera|aria|act /i, ['The word aria just means air, and in early opera the arias were where singers were expected to add their own ornaments.']],
+  [/./, ['The piano was first called the pianoforte, soft-loud, because unlike the harpsichord it could play both.', 'Orchestras tune to the oboe because its pitch is steady and its sound cuts clearly through everyone else.', 'The conductor with a baton only became normal in the 1800s. Before that, the first violinist or the keyboard player led the band.', 'In Beethoven\'s time, public concerts could run four hours or more, with symphonies, arias and improvisations all on one bill.']]
+];
+function genreFact(i) {
+  const pool = GENRE.filter(([re]) => re.test(i.title + ' ' + i.album)).flatMap(([, f]) => f);
+  return fresh(pool, usedGenre, 6);
+}
+
+/* ---------- Wikipedia facts (free fallback) ---------- */
+async function wikiFacts(i) {
+  const cache = store.get('wiki1', {}), key = i.work + '|' + (i.artists[0] || '');
+  if (cache[key]) return cache[key];
+  try {
+    const q = `${i.artists[0] || ''} ${i.work.split(',')[0]}`;
+    const s = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', list: 'search', srsearch: q, srlimit: '1', format: 'json', origin: '*' }))).json();
+    const title = s && s.query && s.query.search && s.query.search[0] && s.query.search[0].title;
+    if (!title) return [];
+    const ex = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', prop: 'extracts', explaintext: '1', exchars: '6000', titles: title, format: 'json', origin: '*' }))).json();
+    const page = ex && ex.query && ex.query.pages && Object.values(ex.query.pages)[0];
+    const sent = ((page && page.extract) || '').replace(/\s*\([^)]*\)/g, '').replace(/\n=+[^=\n]+=+\n/g, '\n').match(/[^.!?\n]+[.!?]+/g) || [];
+    // The first sentence only defines the piece; the ones with a story in them go first.
+    const story = /\b(secret|dedicat|originally|nickname|legend|rumou?r|letter|lost|rediscover|riot|scandal|hiss|booed|wrote it|in just|weeks|days|burn|unfinish|banned|anonymous|bet|died|death|wife|lover|friend|inspired|premiere|manuscript|joke|quot)/i;
+    const pool = sent.slice(1).map(x => x.trim()).filter(x => x.split(/\s+/).length >= 8 && x.split(/\s+/).length <= 40);
+    const facts = [...pool.filter(x => story.test(x)), ...pool.filter(x => !story.test(x))].slice(0, 6).map(speakable);
+    cache[key] = facts;
+    const keys = Object.keys(cache); if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete cache[k];
+    store.set('wiki1', cache);
+    return facts;
+  } catch { return []; }
+}
+
+/* ---------- What to say this time ---------- */
+// The shape of the talk changes every time, and never repeats the last two shapes.
+const STYLES = [
+  { id: 'name-first', say: 'Start by naming what just played, then roll straight on into the rest in the same breath.' },
+  { id: 'story-first', say: 'Start with the story or the aside and hold back the name: reveal the piece and composer near the end, something like "...and that was X by Y."' },
+  { id: 'question', say: 'Open with a light, curious question to the listener, then answer it on your way to naming the piece.' },
+  { id: 'reaction', say: 'Come back on the mic with a short, genuine reaction to the music, just a few words, then name it.' },
+  { id: 'listening', say: 'Use a classic back-announce shape, like "You\'ve been listening to..." or "We just heard...", in your own words.' },
+  { id: 'time', say: 'Open with a friendly nod to the time of day or the day of the week, then name the piece.' },
+  { id: 'short', say: 'Keep this one brief and easy: name it, one quick line, done.', short: true }
+];
+// Where the talk goes: the piece, the composer, the genre, the weather or a bit of local news.
+async function chooseAngle() {
+  const opts = ['piece', 'piece', 'piece', 'composer', 'genre', 'genre'];
+  if (S.extras !== 'off' && Date.now() - lastWeatherAt > 25 * 60000 && await weather()) opts.push('weather', 'weather', 'weather');
+  if (S.extras === 'all' && news.items.length && Date.now() - lastNewsAt > 30 * 60000) opts.push('news', 'news', 'news');
+  const last = usedAngles[usedAngles.length - 1], ok = opts.filter(o => o !== last);
+  const a = pick(ok.length ? ok : opts); usedAngles.push(a); if (usedAngles.length > 20) usedAngles.shift();
+  if (a === 'weather') lastWeatherAt = Date.now();
+  if (a === 'news') lastNewsAt = Date.now();
+  return a;
+}
+
+async function plainNote(i, angle) {
+  const name = shortWork(i.work) || i.title, c = surname(i.artists[0]);
+  const by = c ? ` by ${c}` : '', on = Math.random() < 0.35 ? pick([` here on ${STATION}`, ` on ${STATION}`]) : '';
+  const open = fresh([
+    { id: 'that', t: `That was ${name}${by}${on}.` },
+    { id: 'listen', t: `You've been listening to ${name}${by}${on}.` },
+    { id: 'heard', t: `We just heard ${name}${by}.` },
+    { id: 'there', t: c ? `${c}, there, with ${name}.` : `That was ${name}.` },
+    { id: 'lovely', t: `${pick(['Lovely.', 'Beautiful.', 'Ah, that never gets old.', 'Mm.'])} That was ${name}${by}.` },
+    { id: 'close', t: `And that brings ${name}${by} to a close${on}.` }
+  ], usedOpeners, 3).t;
+  let extra = '';
+  if (angle === 'weather' && wx) extra = wxLine(wx);
+  else if (angle === 'news' && news.items.length) extra = pick(['Around town today: ', 'A bit of local news: ', 'Closer to home, ']) + news.items.shift();
+  else if (angle === 'genre') extra = genreFact(i);
+  if (!extra) {
+    const facts = await wikiFacts(i), seen = store.get('wikiSeen', {}), k = i.work, n = seen[k] || 0;
+    if (facts.length) { extra = facts[n % facts.length]; seen[k] = n + 1; store.set('wikiSeen', seen); }
+    else extra = genreFact(i);
+  }
+  // Sometimes the aside comes first, like a DJ easing back in.
+  return (angle === 'weather' || angle === 'news') && Math.random() < 0.5 ? `${extra} ${open}` : `${open} ${extra}`;
+}
+
+async function claudeNote(i, angle) {
+  const style = fresh(STYLES, usedStyles, 2), t = clock();
+  const said = store.get('said', {})[i.work] || [];
+  const angles = {
+    piece: 'The heart of it is one obscure, surprising and true story or detail about this particular piece. Prefer the odd, human or little-known (how it was really written, a strange premiere, who it was secretly for, what it was almost called, a hidden quote in the music, what happened to the manuscript) over the famous facts every program note repeats.',
+    composer: 'This time, talk about the composer rather than the piece: one little-known, human and true detail about their life, habits or friendships, not the usual biography highlights.',
+    genre: 'This time, share one fun, true fact about the kind of piece it is, its form, instrument or era (for a nocturne, where nocturnes came from; for a concerto, something about cadenzas or soloists), and tie it back to what we just heard.',
+    weather: wx ? `Work in a quick, natural weather check for the Twin Cities, the way a local DJ would, using only this data: ${wxData(wx)} Say temperatures as plain numbers of degrees, round everything, and don't read out every number. Add a very short line about the piece if there's room.` : '',
+    news: news.items.length ? `Mention this bit of local Twin Cities news briefly, in your own words and without adding any details: "${news.items.shift()}". Add a very short line about the piece if there's room.` : ''
+  };
+  const prompt = `You're the DJ on ${STATION}, a relaxed classical station in the Twin Cities. A piece just finished and you're back on the mic for a moment between pieces. It's ${t.day} ${t.part}, about ${t.time}.
 
 What just played:
 - Track title on Spotify: ${i.title}
 ${i.whole ? `- This was the last movement, so announce the complete work: ${i.work}\n` : ''}- Artists listed (usually the composer first, then performers): ${i.artists.join(', ')}
 - Album: ${i.album}${i.year ? ` (${i.year})` : ''}
 
-Write exactly what you'd say on air, as one easy, flowing bit of talk:
-- Open by naming the piece by its common short name and the main composer's surname, then the station, and roll straight on into the story in the same breath. For example: "That was The Four Seasons by Vivaldi on ${STATION}, a piece that..." or "That was the New World Symphony by Dvořák here on ${STATION}, and here's something most people don't know..."
-- Leave out catalog numbers, keys, tempo markings, movement names, performers and the album.
-- The heart of it is one obscure, surprising and true story or detail about this particular piece. Prefer the odd, human or little-known (how it was really written, a strange premiere, who it was secretly for, what it was almost called, a hidden quote in the music, what happened to the manuscript) over the famous facts every program note repeats. If you know nothing specific about this piece, give a little-known detail about the composer instead.
+How to do it this time:
+- ${style.say}
+- ${angles[angle] || angles.piece}
+- ${Math.random() < 0.4 ? `Mention the station, ${STATION}, once, naturally.` : 'Leave out the station name this time.'}
+- Name the piece by its common short name and the main composer's surname. Leave out catalog numbers, keys, tempo markings, movement names, performers and the album.
+- ${style.short ? '15 to 30 words.' : pick(['30 to 50 words.', '40 to 65 words.', '45 to 70 words.'])}
 
-Rules: 35 to 65 words in all. Sound like a person talking, not reading: contractions, a light touch of personality, no lecture tone. No abbreviations, symbols, lists, emoji or stage directions. Only state facts you are highly confident are true; never invent details, and if you aren't sure, choose a different fact you are sure of. Never invent details about the performers or the recording.${recent.length ? `\n\nDon't reuse the facts from these earlier announcements:\n${recent.slice(-6).join('\n')}` : ''}
+Sound like a real person talking, not reading: contractions, a little warmth and personality, the odd aside. No abbreviations, symbols, lists, emoji or stage directions. Only state facts you are highly confident are true; never invent details, and if you aren't sure, choose a different fact you are sure of. Never invent details about the performers or the recording.${recent.length ? `\n\nThese are your last few announcements. Don't open the way they did, don't reuse their phrases, and don't repeat their facts:\n${recent.slice(-5).map(r => '- ' + r).join('\n')}` : ''}${said.length ? `\n\nYou've talked about this piece before. Say something different this time:\n${said.map(r => '- ' + r).join('\n')}` : ''}
 
 Reply with only the words to be spoken.`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': S.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: S.claudeModel, max_tokens: 400, messages: [{ role: 'user', content: prompt }] })
+    body: JSON.stringify({ model: S.claudeModel, max_tokens: 400, temperature: 1, messages: [{ role: 'user', content: prompt }] })
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Claude: ' + ((j.error && j.error.message) || r.status));
-  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+  const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+  if (text) {
+    const all = store.get('said', {}); all[i.work] = [...(all[i.work] || []), text].slice(-3);
+    const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete all[k];
+    store.set('said', all);
+  }
+  return text;
 }
-async function wikiNote(i) {
-  try {
-    const q = `${i.artists[0] || ''} ${i.work.split(',')[0]}`;
-    const s = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', list: 'search', srsearch: q, srlimit: '1', format: 'json', origin: '*' }))).json();
-    const title = s && s.query && s.query.search && s.query.search[0] && s.query.search[0].title;
-    if (!title) return null;
-    const ex = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', prop: 'extracts', explaintext: '1', exchars: '6000', titles: title, format: 'json', origin: '*' }))).json();
-    const page = ex && ex.query && ex.query.pages && Object.values(ex.query.pages)[0];
-    const sent = ((page && page.extract) || '').replace(/\s*\([^)]*\)/g, '').replace(/\n=+[^=\n]+=+\n/g, '\n').match(/[^.!?\n]+[.!?]+/g) || [];
-    // The first sentence only defines the piece; look further in for something with a story in it.
-    const story = /\b(secret|dedicat|originally|nickname|legend|rumou?r|letter|lost|rediscover|riot|scandal|hiss|booed|wrote it|in just|weeks|days|burn|unfinish|banned|anonymous|bet|died|death|wife|lover|friend|inspired|premiere|manuscript|joke|quot)/i;
-    const pool = sent.slice(1).map(x => x.trim()).filter(x => x.split(/\s+/).length >= 8 && x.split(/\s+/).length <= 40);
-    const fact = (pool.find(x => story.test(x)) || pool[0] || '').trim();
-    return fact ? `${basic(i)} ${speakable(fact)}` : null;
-  } catch { return null; }
+function basic(i) {
+  const name = shortWork(i.work) || i.title;
+  return `That was ${name}${i.artists[0] ? ' by ' + surname(i.artists[0]) : ''}, here on ${STATION}.`;
 }
 async function tts(text) {
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(S.voiceId)}?output_format=mp3_44100_128`, {
@@ -396,18 +576,12 @@ async function tts(text) {
   return URL.createObjectURL(await r.blob());
 }
 async function prepare(it) {
-  const i = infoOf(it), key = it.id + (i.whole ? '#w' : '');
-  const cache = store.get('notes3', {});
-  let text = cache[key];
-  if (!text) {
-    if (S.claudeKey) { try { text = await claudeNote(i); } catch (e) { showErr(e.message + ' Using Wikipedia instead.'); } }
-    if (!text) text = await wikiNote(i);
-    if (text) {
-      cache[key] = text;
-      const keys = Object.keys(cache); if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete cache[k];
-      store.set('notes3', cache);
-    }
-  }
+  const i = infoOf(it);
+  refreshNews();
+  const angle = await chooseAngle();
+  let text = null;
+  if (S.claudeKey) { try { text = await claudeNote(i, angle); } catch (e) { showErr(e.message + ' Using Wikipedia instead.'); } }
+  if (!text) text = await plainNote(i, angle);
   text = text || basic(i);
   let audio = null;
   if (S.elKey) { try { audio = await tts(text); } catch (e) { showErr('ElevenLabs: ' + e.message + ' Using the computer voice instead.'); } }
@@ -554,6 +728,7 @@ $('start').onclick = () => {
   player.src = silentWav(); player.play().catch(() => {});
   viz.startMic();
   running = true; mode = 'playing'; buttons(); setStatus('On air · keep this screen open', true); keepAwake(); poll();
+  weather(); refreshNews();
 };
 $('stop').onclick = () => {
   running = false; mode = 'idle'; clearTimeout(endTimer); clearTimeout(pollTimer);
