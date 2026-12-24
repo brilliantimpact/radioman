@@ -141,6 +141,10 @@ code{background:var(--surface-2);border:1px solid var(--line);padding:1px 6px;bo
     <li>To hear it on a Google or Nest speaker: in the Google Home app, open the speaker and choose <b>Cast my audio</b>. Music and announcer both go to the speaker. Leave this page open with the screen on.</li>
   </ol>
 
+  <div class="btns"><button id="backup">Back up my keys</button><button id="restore">Restore my keys</button></div>
+  <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  <p class="hint" id="bhint" aria-live="polite">If your keys ever disappear, Restore fills them back in.</p>
+
   <label for="s_clientId">Spotify Client ID</label>
   <input id="s_clientId" autocomplete="off" spellcheck="false">
 
@@ -188,27 +192,6 @@ code{background:var(--surface-2);border:1px solid var(--line);padding:1px 6px;bo
     <option value="track">After every track</option>
   </select>
 
-  <div class="row">
-    <div>
-      <label for="s_lead">Pause this many seconds before the track ends</label>
-      <input id="s_lead" type="number" min="0" max="10" step="0.1">
-      <p class="hint">Most classical tracks end with a little silence, so 1 to 2 seconds won't cut anything off.</p>
-    </div>
-    <div>
-      <label for="s_gap">Quiet seconds after the announcement</label>
-      <input id="s_gap" type="number" min="0" max="10" step="0.5">
-    </div>
-  </div>
-
-  <label for="s_overlap">Start the next piece while the announcer is finishing</label>
-  <select id="s_overlap">
-    <option value="0">No, wait until the announcement is over</option>
-    <option value="3">Yes, 3 seconds before the end</option>
-    <option value="6">Yes, 6 seconds before the end</option>
-    <option value="10">Yes, 10 seconds before the end</option>
-  </select>
-  <p class="hint">The next piece starts softly under the last words, then rises to its usual volume. If your phone doesn't let Spotify's volume be changed from here, it simply starts at normal volume.</p>
-
   <div class="btns"><button id="save" class="primary">Save settings</button><button id="disconnect">Disconnect Spotify</button></div>
   <p class="hint" id="saved">Keys are saved only in this browser on this device.</p>
 </details>
@@ -225,9 +208,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('btn.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('btn.' + k, JSON.stringify(v)); } catch {} }
 };
-const DEF = { clientId: '', elKey: '', voiceId: 'JBFqnCBsd6RMkjVDRZzb', elModel: 'eleven_multilingual_v2', claudeKey: '', claudeModel: 'claude-sonnet-5-5', extras: 'all', when: 'work', lead: 1.5, gap: 1.5, overlap: 0 };
+const DEF = { clientId: '', elKey: '', voiceId: 'JBFqnCBsd6RMkjVDRZzb', elModel: 'eleven_multilingual_v2', claudeKey: '', claudeModel: 'claude-sonnet-5-5', extras: 'all', when: 'work' };
 const FIELDS = Object.keys(DEF);
-let S = { ...DEF, ...store.get('settings', {}) };
+const saved = store.get('settings', {});
+let S = Object.fromEntries(FIELDS.map(f => [f, saved[f] ?? DEF[f]]));
 try { localStorage.removeItem('btn.notes3'); } catch {}
 let tok = store.get('token', null);
 
@@ -237,7 +221,8 @@ const player = new Audio();
 
 /* ---------- UI helpers ---------- */
 let errTimer;
-function showErr(m) { $('err').textContent = m; clearTimeout(errTimer); errTimer = setTimeout(() => $('err').textContent = '', 15000); }
+// keep: leave the message up until the next announcement is written, so it's still there when someone looks at the phone.
+function showErr(m, keep) { $('err').textContent = m; clearTimeout(errTimer); if (!keep) errTimer = setTimeout(() => $('err').textContent = '', 15000); }
 function setStatus(t, on) { $('status').textContent = t; $('dot').classList.toggle('on', !!on); $('statusPill').classList.toggle('on', !!on); }
 function fmt(ms) { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function buttons() {
@@ -246,12 +231,16 @@ function buttons() {
   $('stop').hidden = !running;
   $('test').hidden = !tok;
 }
-function fillForm() { for (const f of FIELDS) $('s_' + f).value = S[f]; }
+function fillForm() {
+  for (const f of FIELDS) {
+    const el = $('s_' + f); el.value = S[f];
+    // A saved choice that is no longer in the list would leave the box, and the setting, empty.
+    if (el.tagName === 'SELECT' && !el.value) el.value = S[f] = DEF[f];
+  }
+}
 function readForm() {
   for (const f of FIELDS) {
     let v = $('s_' + f).value.trim();
-    if (f === 'lead' || f === 'gap' || f === 'overlap') v = Math.min(10, Math.max(0, parseFloat(v)));
-    if ((f === 'lead' || f === 'gap' || f === 'overlap') && isNaN(v)) v = DEF[f];
     if (f === 'voiceId' && !v) v = DEF.voiceId;
     S[f] = v;
   }
@@ -408,7 +397,7 @@ async function refreshNews() {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': S.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify({
-        model: 'claude-haiku-5-5', max_tokens: 800,
+        model: 'claude-haiku-5-5', max_tokens: 6000, output_config: { effort: 'low' },
         tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', city: 'Minneapolis', region: 'Minnesota', country: 'US', timezone: TZ } }],
         messages: [{ role: 'user', content: `Today is ${clock().date}. Search once for today's local news in the Minneapolis and Saint Paul metro area. Pick up to three small, light or handy items a friendly classical radio DJ could mention in one sentence: community events, openings, local sports results, a snow emergency or road closure, the zoo, the arts, that kind of thing. Skip crime, deaths, accidents, disasters and divisive politics. Only include items from the last two days that the search results actually report. Reply with only a JSON array of strings, each one plain factual sentence under 30 words, no source names, no abbreviations. Reply [] if nothing fits.` }]
       })
@@ -452,10 +441,10 @@ async function wikiFacts(i) {
   if (cache[key]) return cache[key];
   try {
     const q = `${i.artists[0] || ''} ${i.work.split(',')[0]}`;
-    const s = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', list: 'search', srsearch: q, srlimit: '1', format: 'json', origin: '*' }))).json();
+    const s = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', list: 'search', srsearch: q, srlimit: '1', format: 'json', origin: '*' }), { signal: AbortSignal.timeout(6000) })).json();
     const title = s && s.query && s.query.search && s.query.search[0] && s.query.search[0].title;
     if (!title) return [];
-    const ex = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', prop: 'extracts', explaintext: '1', exchars: '6000', titles: title, format: 'json', origin: '*' }))).json();
+    const ex = await (await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', prop: 'extracts', explaintext: '1', exchars: '6000', titles: title, format: 'json', origin: '*' }), { signal: AbortSignal.timeout(6000) })).json();
     const page = ex && ex.query && ex.query.pages && Object.values(ex.query.pages)[0];
     const sent = ((page && page.extract) || '').replace(/\s*\([^)]*\)/g, '').replace(/\n=+[^=\n]+=+\n/g, '\n').match(/[^.!?\n]+[.!?]+/g) || [];
     // The first sentence only defines the piece; the ones with a story in them go first.
@@ -546,12 +535,15 @@ Reply with only the words to be spoken.`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': S.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: S.claudeModel, max_tokens: 400, temperature: 1, messages: [{ role: 'user', content: prompt }] })
+    // The model thinks before it writes and that counts toward max_tokens, so leave plenty of room.
+    body: JSON.stringify({ model: S.claudeModel, max_tokens: 6000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: prompt }] }),
+    signal: AbortSignal.timeout(25000)
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Claude: ' + ((j.error && j.error.message) || r.status));
   const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
-  if (text) {
+  if (!text || j.stop_reason === 'max_tokens' || j.stop_reason === 'refusal') throw new Error('Claude: no usable announcement came back (' + j.stop_reason + ').');
+  {
     const all = store.get('said', {}); all[i.work] = [...(all[i.work] || []), text].slice(-3);
     const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete all[k];
     store.set('said', all);
@@ -566,7 +558,8 @@ async function tts(text) {
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(S.voiceId)}?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': S.elKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-    body: JSON.stringify({ text, model_id: S.elModel, voice_settings: { stability: 0.55, similarity_boost: 0.75, style: 0.1 } })
+    body: JSON.stringify({ text, model_id: S.elModel, voice_settings: { stability: 0.55, similarity_boost: 0.75, style: 0.1 } }),
+    signal: AbortSignal.timeout(20000)
   });
   if (!r.ok) {
     let m = 'error ' + r.status;
@@ -576,17 +569,19 @@ async function tts(text) {
   return URL.createObjectURL(await r.blob());
 }
 async function prepare(it) {
+  if (!voiceFailed) showErr(''); // a voice problem stays up until a voice works again
   const i = infoOf(it);
   refreshNews();
   const angle = await chooseAngle();
   let text = null;
-  if (S.claudeKey) { try { text = await claudeNote(i, angle); } catch (e) { showErr(e.message + ' Using Wikipedia instead.'); } }
+  if (S.claudeKey) { try { text = await claudeNote(i, angle); } catch (e) { showErr(e.message + ' Using Wikipedia instead.', true); } }
   if (!text) text = await plainNote(i, angle);
   text = text || basic(i);
   let audio = null;
-  if (S.elKey) { try { audio = await tts(text); } catch (e) { showErr('ElevenLabs: ' + e.message + ' Using the computer voice instead.'); } }
+  if (S.elKey) { try { audio = await tts(text); } catch (e) { showErr('ElevenLabs: ' + e.message + ' Using the phone voice instead.', true); } }
   return { text, audio };
 }
+const prepareSafe = it => prepare(it).catch(() => ({ text: basic(infoOf(it)) }));
 async function plan(it) {
   if (planning.has(it.id)) return;
   planning.add(it.id);
@@ -595,35 +590,53 @@ async function plan(it) {
     try { const q = await sp('/me/player/queue'); next = q && q.queue && q.queue[0]; } catch {}
     if (next && sameWork(it, next)) { skip.add(it.id); return; }
   }
-  prep.set(it.id, prepare(it));
+  prep.set(it.id, prepareSafe(it));
 }
 
 /* ---------- Speaking ---------- */
-// near(secs, fn): call fn once when about secs seconds of speech are left.
-function browserSay(t, near) {
-  return new Promise(res => {
-    if (!('speechSynthesis' in window)) return res();
-    const u = new SpeechSynthesisUtterance(t); u.rate = 0.95; u.onend = u.onerror = () => res();
-    // The phone voice can't tell us its length, so guess from the words left (about 14 characters a second).
-    if (near) u.onboundary = e => { if ((t.length - e.charIndex) / 14 <= near.secs) near.fn(); };
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+let utter = null; // kept here so the browser can't discard the utterance while it is being spoken
+function browserSay(t) {
+  return new Promise((res, rej) => {
+    if (!('speechSynthesis' in window)) return rej(new Error("This browser has no built-in voice. Open the page in Chrome, or add an ElevenLabs key in Settings."));
+    const synth = speechSynthesis; let tries = 0, watch;
+    const settle = f => { clearTimeout(watch); utter = null; f(); };
+    const retry = () => {
+      clearTimeout(watch); utter = null;
+      if (++tries > 1) { synth.cancel(); return rej(new Error("The phone's voice didn't start. Check that text-to-speech works in the phone's settings, or add an ElevenLabs key.")); }
+      synth.cancel(); setTimeout(attempt, 300);
+    };
+    const attempt = () => {
+      const u = utter = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = 0.95;
+      u.onstart = () => { if (u !== utter) return; clearTimeout(watch); watch = setTimeout(() => settle(res), 10000 + t.length * 120); };
+      u.onend = () => { if (u === utter) settle(res); };
+      u.onerror = e => { if (u !== utter) return; if (e.error === 'canceled' || e.error === 'interrupted') settle(res); else retry(); };
+      synth.resume(); synth.speak(u);
+      watch = setTimeout(retry, 6000);
+    };
+    // Speaking straight after cancel() can be silently dropped, so only cancel when needed and leave a gap.
+    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(attempt, 300); } else attempt();
   });
 }
-let stopSpeaking = null;
-function speak(n, nearSecs = 0, onNear = null) {
-  let fired = false;
-  const fire = () => { if (!fired && onNear) { fired = true; onNear(); } };
-  const near = nearSecs > 0 && onNear ? { secs: nearSecs, fn: fire } : null;
-  const p = new Promise(res => {
+// Phones only allow sound that began with a tap, so both voices are unlocked inside the button press.
+function unlockAudio() {
+  if (stopSpeaking) return;
+  player.src = silentWav(); player.play().catch(() => {});
+  if ('speechSynthesis' in window && !speechSynthesis.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+}
+let stopSpeaking = null, voiceFailed = false;
+function speak(n) {
+  let limit;
+  return new Promise((res, rej) => {
     stopSpeaking = () => { player.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel(); res(); };
-    if (!n.audio) return browserSay(n.text, near).then(res);
-    player.ontimeupdate = near ? () => { if (player.duration && player.duration - player.currentTime <= nearSecs) fire(); } : null;
+    limit = setTimeout(() => stopSpeaking && stopSpeaking(), 150000);
+    let fell = false;
+    const phoneVoice = () => { if (fell) return; fell = true; player.pause(); browserSay(n.text).then(res, rej); };
+    if (!n.audio) return phoneVoice();
     player.onended = () => res();
-    player.onerror = () => browserSay(n.text, near).then(res);
+    player.onerror = phoneVoice;
     player.src = n.audio;
-    player.play().catch(() => browserSay(n.text, near).then(res));
-  });
-  return Promise.race([p, sleep(150000)]).then(() => { player.ontimeupdate = null; stopSpeaking = null; fire(); });
+    player.play().catch(phoneVoice);
+  }).then(() => { voiceFailed = false; }, e => { voiceFailed = true; throw e; }).finally(() => { clearTimeout(limit); player.onended = player.onerror = null; stopSpeaking = null; });
 }
 function silentWav() {
   const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b);
@@ -635,84 +648,78 @@ function silentWav() {
 }
 
 /* ---------- The station loop ---------- */
+const LEAD_MS = 1000; // pause just before the end, so the next piece doesn't start first
+let seen = null;      // the last playing track and when it should end
 async function poll() {
   clearTimeout(pollTimer);
   if (mode === 'announcing') return;
   try {
     const p = await sp('/me/player');
+    if (mode === 'announcing') return;
     render(p);
     if (!running) return;
     if (!p || !p.item || p.currently_playing_type !== 'track') { clearTimeout(endTimer); setStatus('Waiting for Spotify to play something', false); return; }
-    const it = p.item, left = it.duration_ms - p.progress_ms;
+    const it = p.item, left = it.duration_ms - p.progress_ms, prev = seen;
     cur = it;
     if (!p.is_playing) { clearTimeout(endTimer); setStatus('Paused in Spotify', false); return; }
+    seen = { it, endsAt: Date.now() + left };
+    // Spotify got to the next track before we could pause it (slow connection, crossfade, a sleepy page).
+    // If the last one played to its end, announce it now. A skip partway through stays quiet.
+    if (prev && prev.it.id !== it.id && announcedFor !== prev.it.id && !skip.has(prev.it.id)
+      && !(S.when === 'work' && sameWork(prev.it, it))
+      && prev.endsAt - Date.now() < 13000 && Date.now() - prev.endsAt < 20000) { announce(prev.it, p.device); return; }
     setStatus(skip.has(it.id) ? 'On air · next movement follows' : 'On air', true);
     if (left < 150000) plan(it);
     clearTimeout(endTimer);
-    if (announcedFor !== it.id) endTimer = setTimeout(() => trackEnding(it), Math.max(0, left - S.lead * 1000));
+    if (announcedFor !== it.id) endTimer = setTimeout(() => trackEnding(it), Math.max(0, left - LEAD_MS));
   } catch (e) { showErr(e.message); }
-  finally { if (running && mode !== 'announcing') pollTimer = setTimeout(poll, 2500); }
+  finally { clearTimeout(pollTimer); if (running && mode !== 'announcing') pollTimer = setTimeout(poll, 2500); }
 }
 async function trackEnding(it) {
   if (!running || mode === 'announcing' || announcedFor === it.id) return;
   let p = null; try { p = await sp('/me/player'); } catch {}
-  if (!p || !p.item || p.item.id !== it.id) return;
-  announcedFor = it.id;
-  if (skip.has(it.id)) return;
-  mode = 'announcing'; clearTimeout(pollTimer);
+  if (!running || mode === 'announcing' || announcedFor === it.id) return;
+  if (!p || !p.item || p.item.id !== it.id) { poll(); return; } // already moved on: poll() picks it up
+  if (skip.has(it.id)) { announcedFor = it.id; return; }
+  await announce(it, p.device);
+}
+async function announce(it, device) {
+  if (mode === 'announcing') return;
+  mode = 'announcing'; announcedFor = it.id; clearTimeout(pollTimer); clearTimeout(endTimer);
   let n = null;
   try {
-    if (!prep.has(it.id)) prep.set(it.id, prepare(it));
+    if (!prep.has(it.id)) prep.set(it.id, prepareSafe(it));
     await sp('/me/player/pause', { method: 'PUT' }).catch(() => {});
     setStatus('Preparing the announcement…', true);
     n = await Promise.race([prep.get(it.id), sleep(25000).then(() => ({ text: basic(infoOf(it)) }))]);
+    if (!running) return;
     setStatus('Announcing…', true);
-    await sleep(700);
     addLog(it, n.text);
-    if (S.overlap > 0) {
-      // Talk-over: the next piece starts softly under the last few seconds of the announcement.
-      let started = null;
-      await speak(n, S.overlap, () => { started = running ? startNext(p.device, true) : Promise.resolve(); });
-      await (started || startNext(p.device, false));
-      await restoreVolume();
-    } else {
-      await speak(n);
-      await sleep(S.gap * 1000);
-      if (!running) return;
-      await startNext(p.device, false);
-    }
+    try { await speak(n); } catch (e) { showErr(e.message, true); }
+    if (running) await playOn(it, device);
   } catch (e) {
-    showErr(e.message);
-    await restoreVolume();
-    try { await sp('/me/player/play', { method: 'PUT' }); } catch {}
+    showErr(e.message, true);
   } finally {
     if (n && n.audio) setTimeout(() => URL.revokeObjectURL(n.audio), 5000);
     prep.delete(it.id); planning.delete(it.id);
-    mode = 'playing';
-    poll();
+    if (running) { mode = 'playing'; poll(); } else mode = 'idle';
   }
 }
-
-// Skip to the next track and make sure it plays. With duck, start it quieter where the device allows.
-let ducked = null;
-async function startNext(device, duck) {
-  if (duck && device && device.supports_volume && device.volume_percent > 0 && ducked == null) {
-    ducked = device.volume_percent;
-    await sp('/me/player/volume?volume_percent=' + Math.round(ducked * 0.35), { method: 'PUT' }).catch(() => { ducked = null; });
+// Carry on with the piece after `it`. Naming the device matters: a paused phone stops counting as active.
+async function playOn(it, device) {
+  const id = device && device.id ? 'device_id=' + encodeURIComponent(device.id) : '';
+  const play = () => sp('/me/player/play?' + id, { method: 'PUT' });
+  let q = await sp('/me/player').catch(() => null);
+  if (q && q.item && q.item.id !== it.id) {
+    // The next piece had already begun, so give it back its opening instead of skipping it.
+    await sp('/me/player/seek?position_ms=0&' + id, { method: 'PUT' }).catch(() => {});
+    if (!q.is_playing) await play();
+    return;
   }
-  await sp('/me/player/next', { method: 'POST' });
+  await sp('/me/player/next?' + id, { method: 'POST' });
   await sleep(1000);
-  const q = await sp('/me/player').catch(() => null);
-  if (q && !q.is_playing) await sp('/me/player/play', { method: 'PUT' }).catch(() => {});
-}
-// Bring the volume back up over about two seconds after a talk-over.
-async function restoreVolume() {
-  if (ducked == null) return;
-  const to = ducked; ducked = null;
-  for (const f of [0.6, 0.85, 1]) {
-    await sleep(600);
-    await sp('/me/player/volume?volume_percent=' + Math.round(to * f), { method: 'PUT' }).catch(() => {});
-  }
+  q = await sp('/me/player').catch(() => null);
+  if (!q || !q.is_playing) await play().catch(() => {});
 }
 
 /* ---------- Keep the screen on ---------- */
@@ -720,12 +727,19 @@ let wake = null;
 async function keepAwake() {
   try { if (running && 'wakeLock' in navigator && document.visibilityState === 'visible' && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); if (running) poll(); } });
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+  keepAwake();
+  if (!running) return;
+  if (Date.now() - hiddenAt > 60000) showErr('Announcements can be missed while this page is off the screen. Keep it open and in front, with Spotify playing behind it.', true);
+  poll();
+});
 
 /* ---------- Buttons ---------- */
 $('connect').onclick = login;
 $('start').onclick = () => {
-  player.src = silentWav(); player.play().catch(() => {});
+  unlockAudio(); seen = null;
   viz.startMic();
   running = true; mode = 'playing'; buttons(); setStatus('On air · keep this screen open', true); keepAwake(); poll();
   weather(); refreshNews();
@@ -733,21 +747,66 @@ $('start').onclick = () => {
 $('stop').onclick = () => {
   running = false; mode = 'idle'; clearTimeout(endTimer); clearTimeout(pollTimer);
   if (wake) { wake.release().catch(() => {}); wake = null; }
-  player.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (stopSpeaking) stopSpeaking();
   viz.stopMic();
   setStatus('Stopped', false); buttons();
 };
 $('test').onclick = async () => {
+  if (mode === 'announcing') return;
+  unlockAudio();
   try {
     const p = await sp('/me/player'); render(p);
     if (!p || !p.item) { showErr('Nothing is playing in Spotify right now.'); return; }
     $('test').disabled = true; setStatus('Writing a test announcement…', true);
     const n = await prepare(p.item);
-    addLog(p.item, n.text); await speak(n);
-  } catch (e) { showErr(e.message); }
+    addLog(p.item, n.text);
+    // Hold the music while the announcer talks, then carry on from the same spot.
+    if (p.is_playing) await sp('/me/player/pause', { method: 'PUT' }).catch(() => {});
+    try { await speak(n); }
+    finally { if (p.is_playing) await sp('/me/player/play' + (p.device && p.device.id ? '?device_id=' + encodeURIComponent(p.device.id) : ''), { method: 'PUT' }).catch(() => {}); }
+  } catch (e) { showErr(e.message, true); }
   finally { $('test').disabled = false; setStatus(running ? 'On air' : 'Connected', running); }
 };
 $('save').onclick = () => { readForm(); $('saved').textContent = 'Saved. Keys stay only in this browser on this device.'; };
+/* Backup lives in the browser's password manager (synced to the person's own account), never in this public page.
+   Browsers without that feature save and open a small file instead. */
+const KEYS = ['clientId', 'elKey', 'voiceId', 'claudeKey'];
+const canVault = 'PasswordCredential' in window && navigator.credentials;
+function restoreFrom(text) {
+  let k; try { k = JSON.parse(text); } catch {}
+  const found = KEYS.filter(f => k && typeof k[f] === 'string' && k[f]);
+  if (!found.length) throw new Error("that entry isn't a Radioman key backup");
+  for (const f of found) $('s_' + f).value = k[f];
+  readForm(); buttons();
+  $('bhint').textContent = 'Your keys are back and saved.' + (tok ? '' : ' Now choose Connect Spotify.');
+}
+$('backup').onclick = async () => {
+  readForm();
+  if (!S.clientId && !S.elKey && !S.claudeKey) { $('bhint').textContent = 'There are no keys to back up yet. Enter them below first.'; return; }
+  const data = JSON.stringify(Object.fromEntries(KEYS.map(f => [f, S[f]])));
+  try {
+    if (canVault) {
+      await navigator.credentials.store(new PasswordCredential({ id: 'radioman-keys', name: 'Radioman keys', password: data }));
+      $('bhint').textContent = 'If your browser asks to save a password, choose Save. That entry holds your keys.';
+    } else {
+      const a = document.createElement('a'), url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+      a.href = url; a.download = 'radioman-keys.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      $('bhint').textContent = 'Saved radioman-keys.json to your downloads. Keep it private: it holds your keys.';
+    }
+  } catch (e) { $('bhint').textContent = "Couldn't back up: " + e.message; }
+};
+$('restore').onclick = async () => {
+  if (!canVault) { $('restoreFile').click(); return; }
+  try {
+    const c = await navigator.credentials.get({ password: true, mediation: 'required' });
+    if (!c || !c.password) { $('bhint').textContent = 'No backup was chosen. If you have none yet, enter your keys and choose Back up my keys.'; return; }
+    restoreFrom(c.password);
+  } catch (e) { $('bhint').textContent = "Couldn't restore: " + e.message; }
+};
+$('restoreFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { restoreFrom(await f.text()); } catch (err) { $('bhint').textContent = "Couldn't restore: " + err.message; }
+};
 $('disconnect').onclick = () => { tok = null; store.set('token', null); $('stop').onclick(); setStatus('Not connected', false); buttons(); };
 $('loadVoices').onclick = async () => {
   const key = $('s_elKey').value.trim(); if (!key) { $('vhint').textContent = 'Paste your ElevenLabs key first.'; return; }
@@ -760,10 +819,15 @@ $('loadVoices').onclick = async () => {
     $('vhint').textContent = `${(j.voices || []).length} voices loaded. Click the box to choose one.`;
   } catch (e) { $('vhint').textContent = `Couldn't list voices (${e.message}). You can still paste a voice ID.`; }
 };
+const HELLO = 'Good evening, and welcome back to Between the Notes. That was a lovely one.';
 $('hear').onclick = async () => {
-  readForm();
-  if (!S.elKey) { $('vhint').textContent = 'Paste your ElevenLabs key first.'; return; }
-  try { const a = await tts('Good evening, and welcome back to Between the Notes. That was a lovely one.'); await speak({ audio: a, text: '' }); URL.revokeObjectURL(a); }
+  readForm(); unlockAudio();
+  if (!S.elKey) {
+    $('vhint').textContent = "No ElevenLabs key, so this is the phone's own voice.";
+    try { await speak({ text: HELLO }); } catch (e) { $('vhint').textContent = e.message; }
+    return;
+  }
+  try { const a = await tts(HELLO); await speak({ audio: a, text: HELLO }); URL.revokeObjectURL(a); }
   catch (e) { $('vhint').textContent = 'ElevenLabs: ' + e.message; }
 };
 
