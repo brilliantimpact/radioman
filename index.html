@@ -141,6 +141,10 @@ code{background:var(--surface-2);border:1px solid var(--line);padding:1px 6px;bo
     <li>To hear it on a Google or Nest speaker: in the Google Home app, open the speaker and choose <b>Cast my audio</b>. Music and announcer both go to the speaker. Leave this page open with the screen on.</li>
   </ol>
 
+  <div class="btns"><button id="backup">Back up my keys</button><button id="restore">Restore my keys</button></div>
+  <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  <p class="hint" id="bhint" aria-live="polite">If your keys ever disappear, Restore fills them back in.</p>
+
   <label for="s_clientId">Spotify Client ID</label>
   <input id="s_clientId" autocomplete="off" spellcheck="false">
 
@@ -764,6 +768,45 @@ $('test').onclick = async () => {
   finally { $('test').disabled = false; setStatus(running ? 'On air' : 'Connected', running); }
 };
 $('save').onclick = () => { readForm(); $('saved').textContent = 'Saved. Keys stay only in this browser on this device.'; };
+/* Backup lives in the browser's password manager (synced to the person's own account), never in this public page.
+   Browsers without that feature save and open a small file instead. */
+const KEYS = ['clientId', 'elKey', 'voiceId', 'claudeKey'];
+const canVault = 'PasswordCredential' in window && navigator.credentials;
+function restoreFrom(text) {
+  let k; try { k = JSON.parse(text); } catch {}
+  const found = KEYS.filter(f => k && typeof k[f] === 'string' && k[f]);
+  if (!found.length) throw new Error("that entry isn't a Radioman key backup");
+  for (const f of found) $('s_' + f).value = k[f];
+  readForm(); buttons();
+  $('bhint').textContent = 'Your keys are back and saved.' + (tok ? '' : ' Now choose Connect Spotify.');
+}
+$('backup').onclick = async () => {
+  readForm();
+  if (!S.clientId && !S.elKey && !S.claudeKey) { $('bhint').textContent = 'There are no keys to back up yet. Enter them below first.'; return; }
+  const data = JSON.stringify(Object.fromEntries(KEYS.map(f => [f, S[f]])));
+  try {
+    if (canVault) {
+      await navigator.credentials.store(new PasswordCredential({ id: 'radioman-keys', name: 'Radioman keys', password: data }));
+      $('bhint').textContent = 'If your browser asks to save a password, choose Save. That entry holds your keys.';
+    } else {
+      const a = document.createElement('a'), url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+      a.href = url; a.download = 'radioman-keys.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      $('bhint').textContent = 'Saved radioman-keys.json to your downloads. Keep it private: it holds your keys.';
+    }
+  } catch (e) { $('bhint').textContent = "Couldn't back up: " + e.message; }
+};
+$('restore').onclick = async () => {
+  if (!canVault) { $('restoreFile').click(); return; }
+  try {
+    const c = await navigator.credentials.get({ password: true, mediation: 'required' });
+    if (!c || !c.password) { $('bhint').textContent = 'No backup was chosen. If you have none yet, enter your keys and choose Back up my keys.'; return; }
+    restoreFrom(c.password);
+  } catch (e) { $('bhint').textContent = "Couldn't restore: " + e.message; }
+};
+$('restoreFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { restoreFrom(await f.text()); } catch (err) { $('bhint').textContent = "Couldn't restore: " + err.message; }
+};
 $('disconnect').onclick = () => { tok = null; store.set('token', null); $('stop').onclick(); setStatus('Not connected', false); buttons(); };
 $('loadVoices').onclick = async () => {
   const key = $('s_elKey').value.trim(); if (!key) { $('vhint').textContent = 'Paste your ElevenLabs key first.'; return; }

@@ -11,6 +11,7 @@ It's a single static page (`index.html`): no build step, no server code. API key
 3. Open the site, go to **Settings & setup**, and paste the Spotify Client ID, your ElevenLabs API key and, optionally, a Claude API key (without one, facts come from Wikipedia).
    Between pieces the announcer changes how it talks each time and sometimes mentions Twin Cities weather (free, from Open-Meteo) or a small local news item (needs the Claude key; one web search about every two hours, roughly two cents). Choose what it mentions under **Between pieces, also mention**.
 4. Start a playlist in Spotify on your phone, then tap **Connect Spotify** and **Start the station**. Keep the page open with the screen on.
+5. Choose **Back up my keys** in Settings. In Chrome the keys go into your own Google Password Manager; other browsers download a small private file. **Restore my keys** fills them back in if they're ever lost.
 
 To hear it on a Google/Nest speaker, use **Cast my audio** in the Google Home app so the music and the announcer both go to the speaker.
 
